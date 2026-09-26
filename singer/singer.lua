@@ -1,7 +1,7 @@
 
 addon.name     = 'singer'
 addon.author   = 'Aragan'
-addon.version  = '1.2.1 - version gate of transformers coming'
+addon.version  = '1.2.2 - version gate of transformers coming'
 addon.desc     = 'Singer with FontManager HUD for Ashita v4'
 addon.link     = 'https://github.com/aragan/Ashita-addons/tree/main/singer'
 
@@ -16,7 +16,7 @@ require('common')
       - Native Ashita FontManager HUD; no ImGui or Windower libraries.
 
     Safety:
-      - Use the correct QueueCommand signature in Ashita v4: (command, delay)
+      - Use the correct QueueCommand signature in Ashita v4: (mode, command)
       - Delays + a max commands-per-cycle limit to avoid command spam.
 
     Supported commands:
@@ -181,9 +181,11 @@ local function now_clock()
     return os.clock()
 end
 
--- Ashita v4: QueueCommand(command, delay)
--- IMPORTANT: argument order is (command_string, delay_seconds).
-local function queue_command(cmd, delay)
+-- Ashita v4: IChatManager::QueueCommand(int32_t mode, const char* command) - the mode comes FIRST
+-- (plugins/sdk/Ashita.h). Mode 1 = typed, as the other v4 addons send /ma, /ja and /echo.
+-- Never try (command, mode) first: some builds do not reject it, they read the command as mode 0
+-- and the number as the text "0", so the character says "0" in chat instead of every echo and song.
+local function queue_command(cmd)
     if type(cmd) ~= 'string' or cmd == '' then
         return false
     end
@@ -193,31 +195,15 @@ local function queue_command(cmd, delay)
         return false
     end
 
-    local d = tonumber(delay) or 0
-    -- Many Ashita addons use -1 to mean "execute immediately".
-    if d < -1 then d = -1 end
-
-    -- Ashita v4 Lua bindings seen in the wild use both:
-    --   QueueCommand(command, delay)
-    --   QueueCommand(delay, command)
-    -- To avoid "does nothing" on one setup (or "spam / freeze" on another),
-    -- we try both signatures safely.
     local ok = pcall(function()
-        cm:QueueCommand(cmd, d)
+        cm:QueueCommand(1, cmd)
     end)
-
-    if not ok then
-        ok = pcall(function()
-            cm:QueueCommand(d, cmd)
-        end)
-    end
-
     return ok
 end
 
 echo = function(msg)
     -- Chat messages are English-only per your preference
-    local ok = queue_command(('/echo [Singer] %s'):format(msg), 0)
+    local ok = queue_command(('/echo [Singer] %s'):format(msg))
     if not ok then
         -- fallback: at least show it somewhere if QueueCommand is unavailable / wrong.
         print(('[Singer] %s'):format(msg))
@@ -743,7 +729,7 @@ ashita.events.register('d3d_present', 'singer_present_cb', function()
     if state.pending ~= nil then
         local step = state.pending[state.pending_i]
         if step and t >= (state.next_action or 0.0) then
-            queue_command(step.cmd, 0)
+            queue_command(step.cmd)
             local wait = tonumber(step.wait) or 0
             state.pending_i = state.pending_i + 1
             if state.pending_i > #state.pending then
