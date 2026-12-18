@@ -1,4 +1,4 @@
-# Pup-Hud for Ashita v4 (Debuff Fix)
+# Pup-Hud for Ashita v4
 
 Download: [Pup-Hud-ashita-v4.zip](../Pup-Hud-ashita-v4.zip)
 
